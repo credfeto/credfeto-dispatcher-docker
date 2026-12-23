@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 ## [Unreleased]
 ### Security
 ### Added
+- Valkey server for the dispatcher on an internal network, with AOF persistence (#3)
 - Docker compose stack for dispatcher-bot, with a watchtower scoped to it (#1)
 - install, update and reset scripts, the update timer and the ingress firewall for port 8081
 ### Fixed

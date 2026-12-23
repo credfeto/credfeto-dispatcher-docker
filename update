@@ -97,6 +97,7 @@ fi
 
 require_mount_file "$BASEDIR/dispatcher/appsettings-local.json" "Missing dispatcher/appsettings-local.json"
 [ -f "$BASEDIR/.env" ] || die "Missing .env file"
+grep -Eq "^VALKEY_PASSWORD=.+" "$BASEDIR/.env" || die "VALKEY_PASSWORD is empty in .env (generate one with: openssl rand -hex 32)"
 command -v openssl >/dev/null 2>&1 || die "openssl is required"
 
 CERT_DIR="$BASEDIR/certs"
