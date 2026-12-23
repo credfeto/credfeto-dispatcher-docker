@@ -14,3 +14,6 @@ This is an index of local instructions that apply to just this project.
 
 ## Instruction Files
 <!-- Locally Maintained -->
+| File | Covers |
+| --- | --- |
+| [deployment-troubleshooting.instructions.md](deployment-troubleshooting.instructions.md) | The `dispatcher-data` volume is writable only because `dispatcher-bot` runs as root |
