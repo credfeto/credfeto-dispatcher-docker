@@ -28,8 +28,8 @@ Use these scripts from the repository root:
 ## Data volume
 
 `dispatcher-bot` keeps its snapshot in the external `dispatcher-data` volume, mounted at
-`/usr/src/app/data`. `update` creates `/data/dispatcher` and, if the volume does not exist yet, a
-local bind volume named `dispatcher-data` backed by that folder.
+`/usr/src/app/data`. The volume is managed outside this repository: neither `install` nor `update`
+creates it, and `docker compose up` fails if it does not exist.
 
 ## Watchtower
 
@@ -87,7 +87,7 @@ The dispatcher used to run from `credfeto-notification-bot-docker`. To move it:
    - `.env`, renaming `NOTIFY_FIREWALL_ENFORCE` to `DISPATCHER_FIREWALL_ENFORCE`
 3. On the same host, the existing `dispatcher-data` volume and `/data/dispatcher` are reused as they
    are. On a new host, copy `/data/dispatcher` across first (with the bot stopped), so the snapshot
-   is not lost; `update` then creates the volume over it.
+   is not lost, and create the `dispatcher-data` volume over it before running `update`.
 4. Run `./install`, then `./update`.
 5. Check the dispatcher answers through the reverse proxies before the old stack drops it.
 

@@ -101,17 +101,6 @@ command -v openssl >/dev/null 2>&1 || die "openssl is required"
 
 CERT_DIR="$BASEDIR/certs"
 
-info "Ensuring dispatcher-data volume folder exists"
-sudo mkdir -p /data/dispatcher || die "Failed to create /data/dispatcher"
-
-if ! sudo docker volume inspect dispatcher-data >/dev/null 2>&1; then
-    sudo docker volume create --driver local \
-        --opt type=none \
-        --opt o=bind \
-        --opt device=/data/dispatcher \
-        dispatcher-data >/dev/null || die "Failed to create dispatcher-data docker volume"
-fi
-
 ensure_certificate "dispatcher" "dispatcher-bot"
 
 info "Updating docker"
