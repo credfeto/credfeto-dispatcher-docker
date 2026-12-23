@@ -7,6 +7,7 @@ Docker compose for the [dispatcher](https://github.com/credfeto/credfeto-dispatc
 |------------------|-------------------------------------------|------------------|
 | `watchtower`     | `nickfedor/watchtower:latest`             | none             |
 | `dispatcher-bot` | `ghcr.io/credfeto/dispatcher-bot:latest`  | `8081` (HTTPS)   |
+| `valkey`         | `valkey/valkey:9-alpine`                  | none             |
 
 ## Operations
 
@@ -23,13 +24,25 @@ Use these scripts from the repository root:
 ## Required local files
 
 - `dispatcher/appsettings-local.json`
-- `.env` (copy from `env.example`)
+- `.env` (copy from `env.example`), with `VALKEY_PASSWORD` set to a random value (for example
+  `openssl rand -hex 32`); `update` stops if it is empty. Never commit `.env`.
 
 ## Data volume
 
 `dispatcher-bot` keeps its snapshot in the external `dispatcher-data` volume, mounted at
 `/usr/src/app/data`. The volume is managed outside this repository: neither `install` nor `update`
 creates it, and `docker compose up` fails if it does not exist.
+
+## Valkey
+
+`valkey` (container `dispatcher-valkey`) is the dispatcher's key/value store. It is not published
+on the host: only `dispatcher-bot` can reach it, as `valkey:6379` on the internal `valkey` network,
+with the password from `VALKEY_PASSWORD` (passed to the bot as `Valkey__Host`, `Valkey__Port` and
+`Valkey__Password`). It runs with append-only persistence (`appendonly yes`, no RDB snapshots), a
+256 MB memory cap and `noeviction`, so a full store returns errors rather than dropping keys. Its
+data lives in the `dispatcher-valkey` volume, which compose creates on first start and keeps across
+recreates and image updates. The image is pinned to major version 9, so `watchtower` picks up
+patch and minor releases.
 
 ## Watchtower
 
