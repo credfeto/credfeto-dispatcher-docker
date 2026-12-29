@@ -1,19 +1,5 @@
 ---
 services:
-  watchtower:
-    image: nickfedor/watchtower:latest
-    container_name: dispatcher-watchtower
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    restart: always
-    labels:
-      com.centurylinklabs.watchtower.scope: dispatcher
-    environment:
-      WATCHTOWER_NOTIFICATIONS_HOSTNAME: dispatcher
-      WATCHTOWER_CLEANUP: "true"
-      WATCHTOWER_SCOPE: dispatcher
-      WATCHTOWER_SCHEDULE: "${WATCHTOWER_SCHEDULE:-0 * * * * *}"
-
   dispatcher-bot:
     container_name: dispatcher-bot
     hostname: dispatcher-bot
@@ -21,8 +7,6 @@ services:
     restart: always
     stop_grace_period: 500s
     stop_signal: SIGINT
-    labels:
-      com.centurylinklabs.watchtower.scope: dispatcher
     ports:
       - "8081:8081"
     depends_on:
@@ -45,8 +29,6 @@ services:
     hostname: valkey
     image: valkey/valkey:9-alpine
     restart: always
-    labels:
-      com.centurylinklabs.watchtower.scope: dispatcher
     user: "999:1000"
     read_only: true
     tmpfs:
