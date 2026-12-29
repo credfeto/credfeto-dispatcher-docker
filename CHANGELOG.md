@@ -16,6 +16,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - install, update and reset scripts, the update timer and the ingress firewall for port 8081
 ### Fixed
 ### Changed
+- Replaced Watchtower with dispatcher-update.timer, an hourly ./update at UPDATE_MINUTE (#6)
 ### Deprecated
 ### Removed
 ### Deployment Changes

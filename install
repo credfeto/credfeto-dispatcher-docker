@@ -13,13 +13,26 @@ info() {
     printf '\nINFO: %s\n' "$*"
 }
 
+is_root() {
+    [ "$(id -u)" -eq 0 ]
+}
+
+# Root (./update from dispatcher-update.timer) runs commands directly; anyone else goes through sudo.
+as_root() {
+    if is_root; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
 remove_empty_mount_directory() {
     path="$1"
 
     # Docker creates a root-owned directory at a bind-mount source that is missing when compose starts
     if [ -d "$path" ]; then
         if [ -z "$(ls -A "$path" 2>/dev/null)" ]; then
-            sudo rmdir "$path" || die "Failed to remove empty directory at $path"
+            as_root rmdir "$path" || die "Failed to remove empty directory at $path"
             info "Removed empty directory Docker created at $path; once $path exists as a file, run 'sudo docker compose up -d --force-recreate' because the running container still has the old directory mounted"
         else
             die "$path exists as a non-empty directory; remove or rename it, then rerun install"
@@ -35,34 +48,85 @@ require_mount_file() {
     [ -f "$mount_file" ] || die "$missing_message"
 }
 
+ensure_certificate() {
+    name="$1"
+    common_name="$2"
+    cert_file="$CERT_DIR/${name}.pfx"
+
+    info "Ensuring ${name} certificate exists"
+    mkdir -p "$CERT_DIR" || die "Failed to create $CERT_DIR"
+
+    remove_empty_mount_directory "$cert_file"
+
+    if [ ! -f "$cert_file" ]; then
+        # Private (0700) directory inside certs/ so the unencrypted key is never readable by others and the
+        # finished .pfx can be renamed into place on the same filesystem
+        tmp_dir="$(mktemp -d "$CERT_DIR/.${name}.XXXXXX")" || die "Failed to create temporary directory for ${name} certificate"
+        # die exits the script, so the EXIT trap removes the unencrypted key on every failure path
+        trap 'rm -rf "$tmp_dir"' EXIT
+        trap 'exit 1' HUP INT TERM
+
+        tmp_key="$tmp_dir/${name}.key"
+        tmp_crt="$tmp_dir/${name}.crt"
+        tmp_pfx="$tmp_dir/${name}.pfx"
+
+        # umask is scoped to the subshells so the rest of the script keeps its own
+        (umask 077 && openssl req -x509 -nodes -newkey rsa:4096 \
+            -keyout "$tmp_key" \
+            -out "$tmp_crt" \
+            -days 3650 \
+            -subj "/CN=${common_name}") || die "Failed to generate self-signed certificate"
+
+        (umask 077 && openssl pkcs12 -export \
+            -out "$tmp_pfx" \
+            -inkey "$tmp_key" \
+            -in "$tmp_crt" \
+            -passout pass:) || die "Failed to generate $cert_file"
+
+        chmod 600 "$tmp_pfx" || die "Failed to set permissions on $tmp_pfx"
+        mv "$tmp_pfx" "$cert_file" || die "Failed to move certificate to $cert_file"
+
+        rm -rf "$tmp_dir" || die "Failed to remove temporary certificate directory $tmp_dir"
+        trap - EXIT HUP INT TERM
+    fi
+}
+
+# The old credfeto-dispatcher timer ran ./update every 5 minutes.
+# dispatcher-update.timer, which ./update installs, replaces it.
+remove_old_update_timer() {
+    old_service=/etc/systemd/system/credfeto-dispatcher.service
+    old_timer=/etc/systemd/system/credfeto-dispatcher.timer
+
+    [ -f "$old_service" ] || [ -f "$old_timer" ] || return 0
+
+    info "Removing the old credfeto-dispatcher timer"
+    if [ -f "$old_timer" ]; then
+        # Stops only the timer; a run of the old service that called this finishes normally.
+        as_root systemctl disable --now credfeto-dispatcher.timer || die "Failed to stop credfeto-dispatcher.timer"
+    fi
+    as_root rm -f "$old_timer" "$old_service" || die "Failed to remove the old credfeto-dispatcher units"
+    as_root systemctl daemon-reload || die "Failed to reload systemd"
+}
+
 BASEDIR="$(dirname "$(readlink -f "$0")")"
 info "Script dir: $BASEDIR"
 
 cd "$BASEDIR" || die "Could not change to $BASEDIR"
 
+is_root || command -v sudo >/dev/null 2>&1 || die "sudo is required"
+command -v openssl >/dev/null 2>&1 || die "openssl is required"
+
 require_mount_file "$BASEDIR/dispatcher/appsettings-local.json" "Missing dispatcher/appsettings-local.json"
 
-info "Updating systemd scripts"
-case "$BASEDIR" in
-    *"|"*|*"&"*|*"\\"*) die "Checkout path $BASEDIR contains a character the unit template cannot substitute (| & or \\)" ;;
-esac
-# The unit points at this checkout, wherever it lives, rather than a fixed path
-sed "s|@BASEDIR@|$BASEDIR|g" "$BASEDIR/systemd-unit/credfeto-dispatcher.service" | sudo tee /etc/systemd/system/credfeto-dispatcher.service >/dev/null || die "Failed to install service unit"
-sudo chmod 644 /etc/systemd/system/credfeto-dispatcher.service || die "Failed to set permissions on service unit"
-sudo cp "$BASEDIR/systemd-unit/credfeto-dispatcher.timer" /etc/systemd/system/credfeto-dispatcher.timer || die "Failed to install timer unit"
+CERT_DIR="$BASEDIR/certs"
 
-info "Reloading systemd"
-sudo systemctl daemon-reload || die "Failed to reload systemd"
+ensure_certificate "dispatcher" "dispatcher-bot"
 
-info "Enabling credfeto-dispatcher.timer"
-sudo systemctl enable credfeto-dispatcher.timer || die "Failed to enable timer"
-
-info "Starting credfeto-dispatcher.timer"
-sudo systemctl start credfeto-dispatcher.timer || die "Failed to start timer"
+remove_old_update_timer
 
 # Only the reverse proxies may reach the published ports; observation mode
 # (log only) unless DISPATCHER_FIREWALL_ENFORCE=true in .env. See README.md.
 info "Configuring the ingress firewall"
-sudo "$BASEDIR/firewall/configure" || die "Failed to configure the ingress firewall"
+as_root "$BASEDIR/firewall/configure" || die "Failed to configure the ingress firewall"
 
 success "Install complete"
